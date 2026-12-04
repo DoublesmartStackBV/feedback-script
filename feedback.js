@@ -107,10 +107,13 @@
     return tekening;
   }
 
-  function stuurAntwoord(sleutel, onderdeel, keuze, tekst, honeypot) {
+  // extra: bij meerdere vragen { vraag_nr, vervolg_keuze }; anders leeg
+  function stuurAntwoord(sleutel, onderdeel, keuze, tekst, honeypot, extra = {}) {
     const body = JSON.stringify({
       k: sleutel,
       onderdeel_id: onderdeel.id,
+      vraag_nr: extra.vraag_nr,
+      vervolg_keuze: extra.vervolg_keuze || undefined,
       antwoord_keuze: keuze,
       antwoord_tekst: (tekst || "").trim().slice(0, 500) || null,
       paginapad: location.pathname,
@@ -170,6 +173,7 @@
   // als tekstveld achter de optie (Anders, namelijk).
   // Geeft terug: het element dat de focus moet krijgen, en afronden() voor bij sluiten.
   function bouwVraag(sleutel, onderdeel, doel, sluitKnop, naVersturen) {
+    if (Array.isArray(onderdeel.vraag.vragen)) return bouwVragen(sleutel, onderdeel, doel, sluitKnop, naVersturen);
     const vraag = onderdeel.vraag;
     const vervolg = vraag.vervolg;
     const heeftOpties = Array.isArray(vraag.opties);
@@ -303,6 +307,167 @@
     return { eerste: kaart.querySelector(".optie, input[type=radio], textarea"), afronden };
   }
 
+  // Meerdere vragen onder elkaar in één blok (vraag na aankoop of aanvraag), met
+  // één knop Versturen. vraag.tekst is de kop van het blok; vraag.vragen de lijst:
+  //   { tekst, type: "keuze"|"open", weergave?: "smileys", opties?, verplicht?, vervolg? }
+  // vervolg met type "open" bij een optie: tekstvak achter die optie (Anders, namelijk).
+  // vervolg met type "keuze": na die optie een tweede keuzelijst eronder; de optie
+  // vervolg.anders daarin krijgt een tekstvak.
+  // Versturen kan pas als de verplichte vragen zijn ingevuld. Elke beantwoorde
+  // vraag gaat als eigen antwoord met zijn vraag_nr. Gekozen maar niet verstuurd:
+  // bij sluiten of weggaan alsnog de keuzes, zonder getypte tekst (ontwerpkeuze #26).
+  function bouwVragen(sleutel, onderdeel, doel, sluitKnop, naVersturen) {
+    const blok = onderdeel.vraag;
+    const id = `ds-titel-${onderdeel.type}`;
+    const kaart = el("div", { class: "kaart vragen" });
+    const kop = el("div", { class: "kop" });
+    kop.append(el("h2", { id }, blok.tekst));
+    if (sluitKnop) kop.append(sluitKnop);
+    const honeypot = el("input", {
+      class: "hp", name: "website", tabindex: "-1", autocomplete: "off", "aria-hidden": "true",
+    });
+    kaart.append(kop, honeypot);
+    doel.append(kaart);
+
+    let verstuurd = false;
+    let iets = false; // is er al iets gekozen?
+
+    // Tekstvak achter een optie in een lijst
+    const andersVak = (label, bijFocus) => {
+      const vak = el("input", { type: "text", class: "anders", maxlength: "500", "aria-label": label, placeholder: "..." });
+      vak.addEventListener("focus", veilig(bijFocus));
+      return vak;
+    };
+
+    // Rondjes; geeft per optie het rondje terug, kies(optie) bij elke keuze
+    function rondjes(naam, labelId, opties, kies, andersOptie, andersLabel) {
+      const groep = el("div", { class: "lijst na_aankoop", role: "radiogroup", "aria-labelledby": labelId });
+      let vak = null;
+      for (const optie of opties) {
+        const regel = el("label", { class: "keuze" });
+        const rondje = el("input", { type: "radio", name: naam, value: optie });
+        regel.append(rondje, el("span", {}, optie));
+        if (optie === andersOptie) {
+          vak = andersVak(andersLabel, () => { rondje.checked = true; kies(optie); });
+          regel.append(vak);
+        }
+        rondje.addEventListener("change", veilig(() => { kies(optie); if (vak && optie === andersOptie) vak.focus(); }));
+        groep.append(regel);
+      }
+      return { groep, vak: () => vak };
+    }
+
+    const delen = blok.vragen.map((vraag, i) => {
+      const nr = i + 1;
+      const titelId = `${id}-${nr}`;
+      const vervolg = vraag.vervolg;
+      const deel = { nr, vraag, keuze: null, vervolgKeuze: null, tekst: () => "" };
+      const vak = el("div", { class: "deelvraag" });
+      vak.append(el("p", { class: "titel", id: titelId },
+        vraag.tekst + (vraag.type === "open" && !vraag.verplicht ? " (optioneel)" : "")));
+
+      if (vraag.type === "open") {
+        const veld = el("textarea", { maxlength: "500", rows: "3", placeholder: "typ hier...", "aria-labelledby": titelId });
+        vak.append(veld);
+        deel.tekst = () => veld.value;
+        deel.eerste = veld;
+      } else if (vraag.weergave === "smileys" && vraag.opties.length === SMILEYS.length) {
+        const rij = el("div", { class: "opties smileys", role: "group", "aria-labelledby": titelId });
+        const knoppen = vraag.opties.map((optie, j) => {
+          const b = el("button", { class: `optie smiley s${j}`, type: "button", "aria-pressed": "false", "aria-label": optie, title: optie });
+          b.append(smiley(SMILEYS[j]));
+          b.addEventListener("click", veilig(() => {
+            kiesDeel(deel, optie);
+            for (const k of knoppen) k.setAttribute("aria-pressed", String(k === b));
+          }));
+          return b;
+        });
+        rij.append(...knoppen);
+        vak.append(rij);
+        deel.eerste = knoppen[0];
+      } else {
+        const openBij = vervolg && vervolg.type !== "keuze" ? vervolg.bij : null;
+        const lijst = rondjes(`ds-${onderdeel.type}-${nr}`, titelId, vraag.opties, (optie) => kiesDeel(deel, optie),
+          openBij, vervolg && vervolg.tekst);
+        vak.append(lijst.groep);
+        deel.eerste = lijst.groep.querySelector("input");
+        deel.tekst = () => (openBij && deel.keuze === openBij && lijst.vak() ? lijst.vak().value : "");
+
+        // Vervolg met keuzelijst: verschijnt pas na de juiste keuze
+        if (vervolg && vervolg.type === "keuze") {
+          const sub = el("div", { class: "vervolg", hidden: "" });
+          const subId = `${titelId}-vervolg`;
+          sub.append(el("p", { class: "titel", id: subId }, vervolg.tekst));
+          const subLijst = rondjes(`ds-${onderdeel.type}-${nr}-vervolg`, subId, vervolg.opties,
+            (optie) => { deel.vervolgKeuze = optie; }, vervolg.anders, vervolg.anders);
+          sub.append(subLijst.groep);
+          vak.append(sub);
+          deel.toonVervolg = (aan) => {
+            sub.hidden = !aan;
+            if (!aan) {
+              deel.vervolgKeuze = null;
+              sub.querySelectorAll("input[type=radio]").forEach((r) => { r.checked = false; });
+            }
+          };
+          deel.tekst = () => (deel.keuze === vervolg.bij && deel.vervolgKeuze === vervolg.anders && subLijst.vak()
+            ? subLijst.vak().value : "");
+        }
+      }
+      kaart.append(vak);
+      return deel;
+    });
+
+    function kiesDeel(deel, optie) {
+      deel.keuze = optie;
+      if (deel.toonVervolg) deel.toonVervolg(optie === deel.vraag.vervolg.bij);
+      if (!iets && !verstuurd) { iets = true; openstaand.add(afronden); }
+    }
+
+    const ingevuld = (d) => Boolean(d.keuze || d.tekst().trim());
+
+    function afronden() {
+      openstaand.delete(afronden);
+      if (verstuurd) return;
+      verstuurd = true;
+      for (const d of delen) {
+        if (d.keuze) stuurAntwoord(sleutel, onderdeel, d.keuze, null, honeypot.value, { vraag_nr: d.nr, vervolg_keuze: d.vervolgKeuze });
+      }
+    }
+    afronden.doel = doel;
+
+    const melding = el("p", { class: "melding", role: "alert" });
+    const knop = el("button", { class: "primair", type: "button" }, "Versturen");
+    knop.addEventListener("click", veilig(() => {
+      if (verstuurd) return; // dubbelklik: maar één keer
+      const mist = delen.find((d) => d.vraag.verplicht && !ingevuld(d));
+      if (mist) {
+        melding.textContent = `Vul eerst de vraag "${mist.vraag.tekst}" in.`;
+        if (mist.eerste) mist.eerste.focus();
+        return;
+      }
+      if (!delen.some(ingevuld)) return delen[0].eerste && delen[0].eerste.focus();
+      verstuurd = true;
+      openstaand.delete(afronden);
+      for (const d of delen) {
+        if (!ingevuld(d)) continue;
+        stuurAntwoord(sleutel, onderdeel, d.keuze, d.tekst(), honeypot.value, { vraag_nr: d.nr, vervolg_keuze: d.vervolgKeuze });
+      }
+      const bedankt = el("div", { class: "kaart" });
+      const bedanktKop = el("div", { class: "kop" });
+      bedanktKop.append(el("p", { class: "bedankt", role: "status" }, "Bedankt voor je feedback!"));
+      if (sluitKnop) bedanktKop.append(sluitKnop);
+      bedankt.append(bedanktKop);
+      doel.replaceChildren(bedankt);
+      if (sluitKnop) sluitKnop.focus();
+      naVersturen();
+    }));
+    const acties = el("div", { class: "acties" });
+    acties.append(melding, knop);
+    kaart.append(acties);
+
+    return { eerste: delen[0] && delen[0].eerste, afronden };
+  }
+
   // De zwevende vragen (knop, pop-up, exit, na aankoop zonder plek): één host onderaan de body
   function maakUi(sleutel) {
     const root = maakShadow(document.body);
@@ -413,13 +578,17 @@
   // Op het moment van tonen kijken we opnieuw: is de bezoeker nog op een pagina
   // die past, is het tabblad zichtbaar, typt hij niet en staat er geen andere
   // vraag open? Anders over 2 seconden opnieuw proberen.
+  // Met apparaat "desktop" of "mobiel" alleen op dat apparaat (standaard "alle");
+  // ook dat bekijken we pas op het moment van tonen.
   // Geeft een functie terug die de klok opnieuw start bij een paginawissel.
   const OPNIEUW_PROBEREN = 2000;
 
   function planPopup(onderdeel, ui) {
     const inst = onderdeel.instellingen || {};
     const seconden = Number(inst.vertraging_sec) || 30;
-    const pastHier = () => !Array.isArray(inst.paginas) || padPast(inst.paginas, location.pathname);
+    const juisteApparaat = () => !["desktop", "mobiel"].includes(inst.apparaat) || apparaat() === inst.apparaat;
+    const pastHier = () =>
+      (!Array.isArray(inst.paginas) || padPast(inst.paginas, location.pathname)) && juisteApparaat();
     let klok = null;
 
     function probeer() {
@@ -667,7 +836,14 @@
     label { font-size: 14px; }
     .keuze, .keuze span { font-size: 15px; }
     textarea { width: 100%; padding: 8px; font: inherit; border: 1px solid #bbb; border-radius: 6px; resize: vertical; }
-    .acties { display: flex; justify-content: flex-end; }
+    .acties { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
+    /* Meerdere vragen in één blok (na aankoop of aanvraag) */
+    .deelvraag { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+    .vervolg { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding-left: 12px; border-left: 2px solid #ccc; }
+    .vervolg[hidden] { display: none; }
+    .acties .melding { margin: 0 auto 0 0; font-size: 14px; color: #b91c1c; }
+    .acties .melding:empty { display: none; }
+    .paneel.balk .kaart.vragen { max-height: 80vh; overflow-y: auto; }
     .primair { padding: 10px 18px; font-size: 15px; color: #fff; background: #111; border: 0; border-radius: 6px; cursor: pointer; }
     .bedankt { margin: 0; }
     /* Mobiel: smaller tabje, vraag als balk onderin waar de duim bij kan (lofi 5a, 5b, 5c) */
