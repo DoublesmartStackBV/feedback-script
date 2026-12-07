@@ -272,8 +272,10 @@
       // Smileys: vijf grijze gezichtjes zonder tekst; bij muis of keuze in kleur, van rood (links) naar groen.
       // De optie blijft het antwoord en is de naam voor schermlezers (niet alleen kleur).
       const smileys = vraag.weergave === "smileys" && vraag.opties.length === SMILEYS.length;
+      // Meer dan drie keuzes: elk op een eigen regel, anders lijnen ze niet uit
       const rij = el("div", smileys
-        ? { class: "opties smileys", role: "group", "aria-labelledby": id } : { class: "opties" });
+        ? { class: "opties smileys", role: "group", "aria-labelledby": id }
+        : { class: vraag.opties.length > 3 ? "opties onder" : "opties" });
       const knoppen = vraag.opties.map((optie, i) => {
         const b = smileys
           ? el("button", { class: `optie smiley s${i}`, type: "button", "aria-pressed": "false", "aria-label": optie, title: optie })
@@ -805,8 +807,10 @@
     .opties { display: flex; flex-wrap: wrap; gap: 8px; }
     .optie {
       flex: 1 1 0; min-width: 80px; padding: 10px 8px; font-size: 15px; color: #111; cursor: pointer;
-      background: #fff; border: 1px solid #bbb; border-radius: 6px;
+      background: #fff; border: 1px solid #bbb; border-radius: 6px; overflow-wrap: anywhere;
     }
+    .opties.onder { flex-direction: column; }
+    .opties.onder .optie { flex: 0 0 auto; text-align: left; padding: 10px 12px; }
     .optie:hover { border-color: #111; }
     .optie[aria-pressed="true"] { background: #e8e8e8; border-color: #111; font-weight: 600; }
     .opties.smileys { flex-wrap: nowrap; justify-content: space-between; gap: 4px; max-width: 320px; }
