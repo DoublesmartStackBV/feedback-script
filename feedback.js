@@ -847,18 +847,25 @@
     .acties { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
     /* Meerdere vragen in één blok (na aankoop of aanvraag) */
     .deelvraag { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
-    /* Vragen opvallend: grotere kop, genummerde vragen, lijn ertussen */
-    .kaart.vragen { gap: 16px; padding: 20px; counter-reset: deelvraag; }
-    .kaart.vragen h2 { font-size: 20px; font-weight: 700; }
-    .kaart.vragen .deelvraag { gap: 10px; padding-top: 16px; border-top: 1px solid rgba(0, 0, 0, .12); }
+    /* Vragen opvallend maar compact: genummerde vragen, lijn ertussen, keuzes
+       naast elkaar zolang ze passen, zodat de rest van de bedankpagina in beeld blijft */
+    .kaart.vragen { gap: 10px; padding: 14px 16px; counter-reset: deelvraag; }
+    .kaart.vragen h2 { font-size: 17px; font-weight: 700; }
+    .kaart.vragen .deelvraag { gap: 6px; padding-top: 10px; border-top: 1px solid rgba(0, 0, 0, .12); }
     .kaart.vragen .deelvraag > .titel {
-      display: flex; align-items: flex-start; gap: 10px; font-size: 17px; font-weight: 700;
+      display: flex; align-items: flex-start; gap: 8px; font-size: 15px; font-weight: 700;
     }
     .kaart.vragen .deelvraag > .titel::before {
       counter-increment: deelvraag; content: counter(deelvraag); flex: 0 0 auto;
-      width: 26px; height: 26px; border-radius: 50%; background: #111; color: #fff;
-      font-size: 14px; line-height: 26px; text-align: center; margin-top: -1px;
+      width: 20px; height: 20px; border-radius: 50%; background: #111; color: #fff;
+      font-size: 12px; line-height: 20px; text-align: center; margin-top: 1px;
     }
+    .kaart.vragen .lijst { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }
+    .kaart.vragen .keuze { padding: 6px 10px; }
+    .kaart.vragen .keuze, .kaart.vragen .keuze span { font-size: 14px; }
+    .kaart.vragen .keuze:has(.anders) > span { white-space: nowrap; }
+    .kaart.vragen .optie.smiley { width: 40px; height: 40px; }
+    .kaart.vragen textarea { height: 52px; }
     .vervolg { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding-left: 12px; border-left: 2px solid #ccc; }
     .vervolg[hidden] { display: none; }
     .acties .melding { margin: 0 auto 0 0; font-size: 14px; color: #b91c1c; }
