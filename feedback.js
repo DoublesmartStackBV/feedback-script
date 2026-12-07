@@ -45,16 +45,19 @@
     }
   };
 
-  const vraagAlGetoond = () => {
+  // De vraag na aankoop heeft een eigen vlag: die komt ook als er eerder in het
+  // bezoek al een pop-up of exit-vraag was, maar niet twee keer.
+  const GETOOND_NA_AANKOOP = "ds-feedback-na-aankoop-getoond";
+  const vraagAlGetoond = (vlag = GETOOND) => {
     try {
-      return sessionStorage.getItem(GETOOND) === "1";
+      return sessionStorage.getItem(vlag) === "1";
     } catch {
       return true; // geen opslag mogelijk: liever niets tonen dan te vaak
     }
   };
-  const markeerGetoond = () => {
+  const markeerGetoond = (vlag = GETOOND) => {
     try {
-      sessionStorage.setItem(GETOOND, "1");
+      sessionStorage.setItem(vlag, "1");
     } catch {
       // geen opslag mogelijk, niet erg
     }
@@ -688,7 +691,8 @@
 
     function kijk() {
       if (!inst.bedankpagina || !padPast([inst.bedankpagina], location.pathname)) return;
-      if (vraagAlGetoond()) return;
+      if (vraagAlGetoond(GETOOND_NA_AANKOOP)) return;
+      markeerGetoond(GETOOND_NA_AANKOOP);
       markeerGetoond(); // meteen, zodat de pop-up op deze pagina niet ook komt
       const begin = Date.now();
 
@@ -843,6 +847,18 @@
     .acties { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
     /* Meerdere vragen in één blok (na aankoop of aanvraag) */
     .deelvraag { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+    /* Vragen opvallend: grotere kop, genummerde vragen, lijn ertussen */
+    .kaart.vragen { gap: 16px; padding: 20px; counter-reset: deelvraag; }
+    .kaart.vragen h2 { font-size: 20px; font-weight: 700; }
+    .kaart.vragen .deelvraag { gap: 10px; padding-top: 16px; border-top: 1px solid rgba(0, 0, 0, .12); }
+    .kaart.vragen .deelvraag > .titel {
+      display: flex; align-items: flex-start; gap: 10px; font-size: 17px; font-weight: 700;
+    }
+    .kaart.vragen .deelvraag > .titel::before {
+      counter-increment: deelvraag; content: counter(deelvraag); flex: 0 0 auto;
+      width: 26px; height: 26px; border-radius: 50%; background: #111; color: #fff;
+      font-size: 14px; line-height: 26px; text-align: center; margin-top: -1px;
+    }
     .vervolg { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding-left: 12px; border-left: 2px solid #ccc; }
     .vervolg[hidden] { display: none; }
     .acties .melding { margin: 0 auto 0 0; font-size: 14px; color: #b91c1c; }
